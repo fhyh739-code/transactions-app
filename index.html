@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>منظومة إدارة المعاملات والزبائن</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --input: #0b1220;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --primary: #10b981;
+      --primary-hover: #059669;
+      --danger: #ef4444;
+      --border: #334155;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      padding: 16px;
+      line-height: 1.5;
+    }
+    .container { max-width: 960px; margin: 0 auto; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px;
+      margin-bottom: 16px;
+    }
+    h1, h2, h3 { margin-top: 0; }
+    h1 { font-size: 1.3rem; }
+    h2 { font-size: 1.1rem; margin-bottom: 12px; color: var(--primary); }
+    label { display: block; font-size: 0.9rem; color: var(--muted); margin-bottom: 4px; }
+    input, select, textarea {
+      width: 100%;
+      padding: 10px 12px;
+      margin-bottom: 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--input);
+      color: var(--text);
+      font-size: 0.95rem;
+    }
+    button {
+      background: var(--primary);
+      color: #fff;
+      border: none;
+      padding: 11px 16px;
+      border-radius: 10px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:hover { background: var(--primary-hover); }
+    button:disabled { opacity: 0.6; cursor: not-allowed; }
+    .btn-danger { background: var(--danger); }
+    .btn-secondary { background: #334155; }
+    .btn-sm { padding: 6px 10px; font-size: 0.85rem; }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    @media (max-width: 640px) { .row { grid-template-columns: 1fr; } }
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+    .status {
+      padding: 10px;
+      border-radius: 8px;
+      margin-bottom: 12px;
+      font-size: 0.9rem;
+      display: none;
+    }
+    .status.ok { display: block; background: rgba(16,185,129,0.15); color: #6ee7b7; border: 1px solid #059669; }
+    .status.err { display: block; background: rgba(239,68,68,0.15); color: #fca5a5; border: 1px solid #b91c1c; }
+    .tx-list { display: grid; gap: 10px; }
+    .tx-item {
+      background: var(--input);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .tx-meta { font-size: 0.85rem; color: var(--muted); }
+    .hidden { display: none !important; }
+    .badge {
+      display: inline-block;
+      background: #334155;
+      color: #e2e8f0;
+      padding: 2px 8px;
+      border-radius: 6px;
+      font-size: 0.8rem;
+      margin-left: 6px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- شاشة تسجيل الدخول -->
+    <div id="login-view" class="card" style="max-width: 420px; margin: 40px auto;">
+      <h1>تسجيل دخول التاجر</h1>
+      <p style="color: var(--muted); font-size: 0.9rem; margin-top: -6px;">بياناتك وصور المستندات معزولة تماماً ولا يراها غيرك.</p>
+      <div id="login-status" class="status"></div>
+      <form id="login-form">
+        <label>البريد الإلكتروني</label>
+        <input type="email" id="login-email" required placeholder="test@myshop.com" />
+        <label>كلمة المرور</label>
+        <input type="password" id="login-password" required placeholder="••••••••" />
+        <button type="submit" id="login-btn" style="width: 100%;">دخول</button>
+      </form>
+    </div>
+
+    <!-- لوحة التحكم -->
+    <div id="app-view" class="hidden">
+      <div class="header">
+        <div>
+          <h1 id="merchant-title" style="margin:0;">منظومة المعاملات</h1>
+          <div id="merchant-sub" class="tx-meta"></div>
+        </div>
+        <button class="btn-secondary btn-sm" id="logout-btn">تسجيل خروج</button>
+      </div>
+
+      <!-- نموذج إضافة معاملة -->
+      <div class="card">
+        <h2>إضافة معاملة جديدة</h2>
+        <div id="tx-status" class="status"></div>
+        <form id="tx-form">
+          <div class="row">
+            <div>
+              <label>اسم الزبون</label>
+              <input type="text" id="customer-name" required placeholder="مثال: محمد علي" />
+            </div>
+            <div>
+              <label>نوع المعاملة</label>
+              <select id="tx-type">
+                <option value="دولار كاش">دولار كاش</option>
+                <option value="بطاقة / شحن">بطاقة / شحن</option>
+                <option value="حوالة مالية">حوالة مالية</option>
+              </select>
+            </div>
+          </div>
+          <div class="row">
+            <div>
+              <label>المبلغ ($)</label>
+              <input type="number" step="0.01" id="amount" required placeholder="1000" />
+            </div>
+            <div>
+              <label>السعر / العمولة (د.ل)</label>
+              <input type="number" step="0.01" id="rate" placeholder="مثال: 6.15" />
+            </div>
+          </div>
+          <label>ملاحظات (اختياري)</label>
+          <textarea id="notes" rows="2" placeholder="رقم هاتف الزبون أو تفاصيل إضافية..."></textarea>
+          <label>صورة المستند (جواز / بطاقة) — اختياري، تُضغط تلقائياً</label>
+          <input type="file" id="doc-file" accept="image/*" />
+          <button type="submit" id="save-tx-btn">حفظ المعاملة</button>
+        </form>
+      </div>
+
+      <!-- قائمة المعاملات -->
+      <div class="card">
+        <div class="header" style="margin-bottom: 10px;">
+          <h2 style="margin:0;">معاملاتي الأخيرة</h2>
+          <button class="btn-secondary btn-sm" id="refresh-btn">تحديث</button>
+        </div>
+        <div id="tx-list" class="tx-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // إعدادات الاتصال بمشروعك في Supabase
+    const SUPABASE_URL = "https://ralwddhbohohslmnsqfp.supabase.co";
+    const SUPABASE_KEY = "sb_publishable_zjGwH6d_yRBnUsiog6lmLg_xrK8-Nmd";
+    const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+    let currentMerchant = null;
+
+    const loginView = document.getElementById("login-view");
+    const appView = document.getElementById("app-view");
+    const loginStatus = document.getElementById("login-status");
+    const txStatus = document.getElementById("tx-status");
+    const txList = document.getElementById("tx-list");
+
+    function showStatus(el, msg, isError = false) {
+      el.textContent = msg;
+      el.className = "status " + (isError ? "err" : "ok");
+    }
+
+    // ضغط الصورة قبل الرفع لتوفير المساحة وتسريع الرفع من الموبايل
+    async function compressImage(file, maxWidth = 1280, quality = 0.72) {
+      return new Promise((resolve) => {
+        const img = new Image();
+        const url = URL.createObjectURL(file);
+        img.onload = () => {
+          URL.revokeObjectURL(url);
+          const scale = Math.min(1, maxWidth / img.width);
+          const canvas = document.createElement("canvas");
+          canvas.width = Math.round(img.width * scale);
+          canvas.height = Math.round(img.height * scale);
+          const ctx = canvas.getContext("2d");
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          canvas.toBlob(
+            (blob) => resolve(blob || file),
+            "image/jpeg",
+            quality
+          );
+        };
+        img.onerror = () => resolve(file);
+        img.src = url;
+      });
+    }
+
+    async function loadMerchantProfile(user) {
+      const { data, error } = await supabaseClient
+        .from("merchants")
+        .select("*")
+        .eq("owner_user_id", user.id)
+        .single();
+
+      if (error || !data) {
+        showStatus(loginStatus, "هذا الحساب غير مربوط بتاجر في جدول merchants.", true);
+        await supabaseClient.auth.signOut();
+        return false;
+      }
+
+      currentMerchant = data;
+      document.getElementById("merchant-title").textContent = data.business_name || "منظومة المعاملات";
+      document.getElementById("merchant-sub").textContent = user.email;
+      loginView.classList.add("hidden");
+      appView.classList.remove("hidden");
+      loadTransactions();
+      return true;
+    }
+
+    async function loadTransactions() {
+      txList.innerHTML = "<div class='tx-meta'>جاري التحميل...</div>";
+      const { data, error } = await supabaseClient
+        .from("transactions")
+        .select("*")
+        .order("created_at", { ascending: false })
+        .limit(50);
+
+      if (error) {
+        txList.innerHTML = `<div class='tx-meta'>خطأ في جلب المعاملات: ${error.message}</div>`;
+        return;
+      }
+      if (!data || data.length === 0) {
+        txList.innerHTML = "<div class='tx-meta'>لا توجد معاملات بعد. أضف أول معاملة من النموذج بالأعلى.</div>";
+        return;
+      }
+
+      txList.innerHTML = "";
+      for (const tx of data) {
+        const div = document.createElement("div");
+        div.className = "tx-item";
+        const dateStr = new Date(tx.created_at).toLocaleString("ar-LY");
+        const docBtn = tx.doc_path
+          ? `<button class="btn-secondary btn-sm" onclick="openDoc('${tx.doc_path}')">عرض المستند</button>`
+          : "";
+
+        div.innerHTML = `
+          <div>
+            <strong>${tx.customer_name || "زبون"}</strong>
+            <span class="badge">${tx.tx_type || "معاملة"}</span>
+            <div class="tx-meta">
+              المبلغ: <b>${tx.amount ?? 0} $</b>
+              ${tx.rate ? `| السعر: ${tx.rate}` : ""}
+              ${tx.notes ? `| ${tx.notes}` : ""}
+              <br/>${dateStr}
+            </div>
+          </div>
+          <div style="display:flex; gap:6px;">
+            ${docBtn}
+            <button class="btn-danger btn-sm" onclick="deleteTx('${tx.id}')">حذف</button>
+          </div>
+        `;
+        txList.appendChild(div);
+      }
+    }
+
+    // فتح الصورة برابط مؤقت آمن (يشتغل لمدة دقيقتين فقط)
+    window.openDoc = async (path) => {
+      const { data, error } = await supabaseClient.storage
+        .from("kyc-docs")
+        .createSignedUrl(path, 120);
+      if (error || !data?.signedUrl) {
+        alert("تعذر فتح الصورة: " + (error?.message || ""));
+        return;
+      }
+      window.open(data.signedUrl, "_blank");
+    };
+
+    window.deleteTx = async (id) => {
+      if (!confirm("متأكد من حذف هذه المعاملة؟")) return;
+      const { error } = await supabaseClient.from("transactions").delete().eq("id", id);
+      if (error) {
+        alert("خطأ في الحذف: " + error.message);
+        return;
+      }
+      loadTransactions();
+    };
+
+    // تسجيل الدخول
+    document.getElementById("login-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById("login-btn");
+      btn.disabled = true;
+      const email = document.getElementById("login-email").value.trim();
+      const password = document.getElementById("login-password").value;
+
+      const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
+      btn.disabled = false;
+      if (error) {
+        showStatus(loginStatus, "خطأ في الدخول: " + error.message, true);
+        return;
+      }
+      await loadMerchantProfile(data.user);
+    });
+
+    // تسجيل الخروج
+    document.getElementById("logout-btn").addEventListener("click", async () => {
+      await supabaseClient.auth.signOut();
+      currentMerchant = null;
+      appView.classList.add("hidden");
+      loginView.classList.remove("hidden");
+    });
+
+    document.getElementById("refresh-btn").addEventListener("click", loadTransactions);
+
+    // حفظ معاملة جديدة
+    document.getElementById("tx-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById("save-tx-btn");
+      btn.disabled = true;
+      showStatus(txStatus, "جاري الحفظ...", false);
+
+      try {
+        let docPath = null;
+        const fileInput = document.getElementById("doc-file");
+        if (fileInput.files && fileInput.files[0]) {
+          const compressed = await compressImage(fileInput.files[0]);
+          const fileName = `${Date.now()}.jpg`;
+          docPath = `${currentMerchant.id}/${fileName}`;
+          const { error: upErr } = await supabaseClient.storage
+            .from("kyc-docs")
+            .upload(docPath, compressed, { contentType: "image/jpeg" });
+          if (upErr) throw upErr;
+        }
+
+        const payload = {
+          merchant_id: currentMerchant.id,
+          customer_name: document.getElementById("customer-name").value.trim(),
+          tx_type: document.getElementById("tx-type").value,
+          amount: Number(document.getElementById("amount").value),
+          rate: document.getElementById("rate").value ? Number(document.getElementById("rate").value) : null,
+          notes: document.getElementById("notes").value.trim() || null,
+          doc_path: docPath
+        };
+
+        const { error } = await supabaseClient.from("transactions").insert(payload);
+        if (error) throw error;
+
+        document.getElementById("tx-form").reset();
+        showStatus(txStatus, "تم حفظ المعاملة بنجاح!", false);
+        loadTransactions();
+      } catch (err) {
+        showStatus(txStatus, "خطأ أثناء الحفظ: " + (err.message || err), true);
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    // التحقق من الجلسة عند فتح الصفحة
+    (async () => {
+      const { data: { session } } = await supabaseClient.auth.getSession();
+      if (session?.user) await loadMerchantProfile(session.user);
+    })();
+  </script>
+</body>
+</html>
